@@ -1,0 +1,33 @@
+services:
+  warden:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - GROQ_API_KEY=${GROQ_API_KEY}
+      - GROQ_MODEL=${GROQ_MODEL:-llama3-8b-8192}
+      - ORCHESTRATOR_URL=http://mock-orchestrator:8001
+      - NOTIFY_URL=http://mock-notifier:8002
+      - DB_PATH=/data/warden.db
+    volumes:
+      - warden-data:/data
+    depends_on:
+      - mock-orchestrator
+      - mock-notifier
+
+  mock-orchestrator:
+    build:
+      context: mocks
+    ports:
+      - "8001:8001"
+    command: uvicorn orchestrator:app --host 0.0.0.0 --port 8001
+
+  mock-notifier:
+    build:
+      context: mocks
+    ports:
+      - "8002:8002"
+    command: uvicorn notifier:app --host 0.0.0.0 --port 8002
+
+volumes:
+  warden-data:
