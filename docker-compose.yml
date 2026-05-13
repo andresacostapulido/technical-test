@@ -1,33 +1,66 @@
+version: '3.8'
+
 services:
-  warden:
-    build: .
-    ports:
-      - "8000:8000"
+  db:
+    image: postgres:16-alpine
+    container_name: fintech-db
     environment:
-      - GROQ_API_KEY=${GROQ_API_KEY}
-      - GROQ_MODEL=${GROQ_MODEL:-llama3-8b-8192}
-      - ORCHESTRATOR_URL=http://mock-orchestrator:8001
-      - NOTIFY_URL=http://mock-notifier:8002
-      - DB_PATH=/data/warden.db
+      POSTGRES_DB: fintech_db
+      POSTGRES_USER: fintech_user
+      POSTGRES_PASSWORD: fintech_pass123
     volumes:
-      - warden-data:/data
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - fintech-network
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fintech_user -d fintech_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: fintech-backend
+    environment:
+      PORT: 3001
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: fintech_db
+      DB_USER: fintech_user
+      DB_PASSWORD: fintech_pass123
+    ports:
+      - "3001:3001"
+    networks:
+      - fintech-network
     depends_on:
-      - mock-orchestrator
-      - mock-notifier
+      db:
+        condition: service_healthy
+    restart: unless-stopped
 
-  mock-orchestrator:
+  frontend:
     build:
-      context: mocks
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        REACT_APP_API_URL: http://localhost:3001
+    container_name: fintech-frontend
     ports:
-      - "8001:8001"
-    command: uvicorn orchestrator:app --host 0.0.0.0 --port 8001
-
-  mock-notifier:
-    build:
-      context: mocks
-    ports:
-      - "8002:8002"
-    command: uvicorn notifier:app --host 0.0.0.0 --port 8002
+      - "80:80"
+    networks:
+      - fintech-network
+    depends_on:
+      - backend
+    restart: unless-stopped
 
 volumes:
-  warden-data:
+  pgdata:
+    driver: local
+
+networks:
+  fintech-network:
+    driver: bridge
